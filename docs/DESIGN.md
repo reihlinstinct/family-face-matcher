@@ -122,9 +122,9 @@ repo never contains reference photos or labels from the real family.
 - All artifacts (cache, crops, reports) stay under the user-chosen output
   directory on the local disk.
 - No telemetry, no analytics, no third-party calls.
-- The public repo contains no personal data: tests use synthetic faces and,
-  per the standing exception, public-domain portraits of deceased
-  historical figures.
+- The public repo contains no personal data: tests use synthetic or
+  generated face images only — no real photos of anyone, living or
+  deceased, in the repo, fixtures or CI.
 
 ## 7. Stack and packaging
 
@@ -143,8 +143,8 @@ repo never contains reference photos or labels from the real family.
 
 ## 8. Testing and CI plan
 
-- Unit tests per stage; functional test on a small fixture set (synthetic
-  faces + public-domain portraits) asserting that two known identities
+- Unit tests per stage; functional test on a small fixture set of
+  synthetic/generated faces only asserting that two known identities
   cluster apart and match their own references; regression test per bug.
 - Coverage floor 80%, measured in CI.
 - CI: ruff, mypy, pytest with per-test summary in the Actions job summary
