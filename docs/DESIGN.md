@@ -38,7 +38,7 @@ shared vectors.
 | Project | Licence | What it is | Verdict |
 | --- | --- | --- | --- |
 | [OpenCV Zoo](https://github.com/opencv/opencv_zoo): YuNet detection + SFace recognition | **YuNet model: MIT; SFace model: Apache-2.0** (per-model LICENSE files in the zoo) | Face detection (`cv2.FaceDetectorYN`) and recognition (`cv2.FaceRecognizerSF`) models running in OpenCV's dnn module; SFace reported at 0.994 accuracy on the zoo's evaluation | **Pick** — licences cover the model artifacts themselves, free for any use |
-| [InsightFace](https://github.com/deepinsight/insightface) | Code: MIT. Pretrained models: **non-commercial research only** | Python library, state-of-the-art detection (SCRFD) + recognition (ArcFace, `buffalo_l`) | Optional engine only (off by default): best open accuracy, but the weights terms do not clearly cover private family genealogy — used only at the owner's explicit choice |
+| [InsightFace](https://github.com/deepinsight/insightface) | Code: MIT. Pretrained models: **non-commercial research only** | Python library, state-of-the-art detection (SCRFD) + recognition (ArcFace, `buffalo_l`) | Rejected: it is not established that private family genealogy qualifies as research under the weights terms (review finding P2-1) |
 | [DeepFace](https://github.com/serengil/deepface) | MIT (code); each wrapped model has its own weights licence | Wrapper over many models (VGG-Face, Facenet, ArcFace…), TensorFlow/Keras stack | Rejected: heavy TF dependency, lower default accuracy, weights licences no better |
 | [facenet-pytorch](https://github.com/timesler/facenet-pytorch) | Code: MIT; **weight artifacts carry no explicit licence** (ported from davidsandberg/facenet; the training datasets carry their own terms) | PyTorch FaceNet | Rejected: unclear weights licensing (review finding P2-2) |
 | [CompreFace](https://github.com/exadel-inc/CompreFace) | Apache-2.0 | Multi-container Docker REST service | Rejected: several always-on services for what is a one-shot batch job |
@@ -59,18 +59,21 @@ shared vectors.
   `opencv-python-headless` — CPU-friendly, no TensorFlow/PyTorch; ONNX
   model files are downloaded once by the user at image build / first
   setup and are never redistributed in this repo.
-- **Optional engine (off by default):** InsightFace `buffalo_l` offers
-  higher accuracy, but its pretrained weights are licensed for
-  non-commercial research only, and it is not established that private
-  family genealogy qualifies (review finding P2-1). It may be added later
-  behind the engine interface, used only at the owner's explicit choice,
-  with weights downloaded by the user himself.
-- **Owner decision (recorded 2026-11-22):** the owner approved InsightFace
-  weights for private, non-commercial family use, with a permissive stack
-  for anything commercial. After the licensing review, the design makes
-  the permissive stack (YuNet + SFace) the default engine, honouring that
-  intent; the decision now applies to the optional InsightFace engine
-  only.
+- **No restricted models anywhere:** InsightFace (`buffalo_l`) was the
+  first pick and the owner approved its weights for private family use
+  (recorded 2026-11-22), but its terms do not clearly establish that
+  private family genealogy qualifies as research. Rather than gate a
+  restrictive model behind an acknowledged-risk option, the design drops
+  InsightFace entirely; the recorded decision is kept here for history
+  and is moot. The permissive YuNet + SFace stack is the only engine.
+- **Model pinning:** the exact model files, source revision and hashes
+  are pinned, and the hash is verified after every download (CI also
+  re-verifies the pin file):
+
+  | File | Source (opencv_zoo @ `48b10fa505aeb51fbd127fc60a5c660040e823b7`) | SHA-256 | Size |
+  | --- | --- | --- | --- |
+  | `face_detection_yunet_2023mar.onnx` | `models/face_detection_yunet/` | `8f2383e4dd3cfbb4553ea8718107fc0423210dc964f9f4280604804ed2552fa4` | 232,589 B |
+  | `face_recognition_sface_2021dec.onnx` | `models/face_recognition_sface/` | `0ba9fbfa01b5270c96627c4ef784da859931e02f04419c829e83484087c34e79` | 38,696,353 B |
 
 ## 4. Pipeline
 
@@ -100,7 +103,11 @@ Stages:
 4. **cache** — embeddings, face boxes and per-photo status in a local
    SQLite + parquet store under the output directory; checkpoint every
    20 photos so an interrupted run resumes; a run can be killed and
-   restarted freely.
+   restarted freely. Every cache entry is keyed by the photo's content
+   hash **plus the model file's SHA-256, a preprocessing-pipeline
+   version, and the embedding-relevant config**; changing any of them
+   invalidates the affected entries and forces re-embedding — never a
+   silent stale match.
 5. **cluster** — HDBSCAN over cosine distance; noise faces stay unclustered
    (reported as singletons) rather than forced into a group.
 6. **match** — each cluster's medoid is compared to every reference
@@ -159,8 +166,9 @@ repo never contains reference photos or labels from the real family.
 - Dependencies: `opencv-python-headless` (detection + recognition via
   the dnn module), `pillow`, `numpy`, `scikit-learn`, `hdbscan`, `typer`,
   `rich` (progress). An engine interface isolates the default backend
-  (YuNet + SFace) so an optional InsightFace backend can be added later
-  without pipeline changes.
+  (YuNet + SFace) so the backend can be swapped without pipeline changes.
+  Model files are pinned by exact name, source revision and SHA-256 (see
+  section 3).
 - Container image (Dockerfile) so the user runs one `podman run` command
   with two mounted volumes (photos read-only, output read-write) and
   installs nothing on the host.
