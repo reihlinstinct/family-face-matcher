@@ -56,10 +56,10 @@ choose to.
   ONNX Runtime runs well on CPU with no GPU and no TensorFlow/PyTorch
   install; maintained; the same model family already proven in
   `wd-face-recognition` on far weaker hardware.
-- **Owner decision (required before the implementation PR):** confirm that
-  personal, non-commercial family use of the InsightFace pretrained
-  weights is acceptable, or switch to the facenet-pytorch fallback. The
-  decision and its date will be recorded in this section.
+- **Owner decision (recorded 2026-11-22):** approved — the tool proceeds
+  with the InsightFace pretrained weights for private, non-commercial
+  family use. If it is ever used commercially, switch to the
+  facenet-pytorch fallback.
 
 ## 4. Pipeline
 
