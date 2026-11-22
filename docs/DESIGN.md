@@ -29,45 +29,56 @@ has no Geni integration and never will have one without a separate design.
 a web UI on the device. This tool is a one-shot **batch analysis** that runs
 on a desktop Linux machine (via Podman/Docker) against an exported or
 mounted photo tree, built for one question: *which known person does each
-group of faces look like?* Both projects use the same model family
-(ArcFace-class embeddings), so clusters/names can be reconciled later if we
-choose to.
+group of faces look like?* Embedding spaces differ between the two
+projects, so cross-project reconciliation would mean re-computation, not
+shared vectors.
 
 ## 3. Engine survey (free, local-run, open source)
 
 | Project | Licence | What it is | Verdict |
 | --- | --- | --- | --- |
-| [InsightFace](https://github.com/deepinsight/insightface) | Code: MIT. Pretrained models: **non-commercial research only** | Python library, state-of-the-art detection (SCRFD) + recognition (ArcFace, `buffalo_l`), ONNX Runtime CPU/GPU | **Pick** — best open accuracy, light CPU runtime, actively maintained |
+| [OpenCV Zoo](https://github.com/opencv/opencv_zoo): YuNet detection + SFace recognition | **YuNet model: MIT; SFace model: Apache-2.0** (per-model LICENSE files in the zoo) | Face detection (`cv2.FaceDetectorYN`) and recognition (`cv2.FaceRecognizerSF`) models running in OpenCV's dnn module; SFace reported at 0.994 accuracy on the zoo's evaluation | **Pick** — licences cover the model artifacts themselves, free for any use |
+| [InsightFace](https://github.com/deepinsight/insightface) | Code: MIT. Pretrained models: **non-commercial research only** | Python library, state-of-the-art detection (SCRFD) + recognition (ArcFace, `buffalo_l`) | Optional engine only (off by default): best open accuracy, but the weights terms do not clearly cover private family genealogy — used only at the owner's explicit choice |
 | [DeepFace](https://github.com/serengil/deepface) | MIT (code); each wrapped model has its own weights licence | Wrapper over many models (VGG-Face, Facenet, ArcFace…), TensorFlow/Keras stack | Rejected: heavy TF dependency, lower default accuracy, weights licences no better |
-| [facenet-pytorch](https://github.com/timesler/facenet-pytorch) | MIT, including ported weights | PyTorch FaceNet | Kept as the fully-permissive fallback if the InsightFace model licence ever becomes a problem; lower accuracy |
+| [facenet-pytorch](https://github.com/timesler/facenet-pytorch) | Code: MIT; **weight artifacts carry no explicit licence** (ported from davidsandberg/facenet; the training datasets carry their own terms) | PyTorch FaceNet | Rejected: unclear weights licensing (review finding P2-2) |
 | [CompreFace](https://github.com/exadel-inc/CompreFace) | Apache-2.0 | Multi-container Docker REST service | Rejected: several always-on services for what is a one-shot batch job |
 | [immich](https://github.com/immich-app/immich) / [PhotoPrism](https://github.com/photoprism/photoprism) / LibrePhotos | AGPL-3.0 | Full self-hosted photo platforms (immich's ML is itself InsightFace-based) | Rejected: adopting a whole platform just for clustering; AGPL constrains reuse |
 | [face_recognition](https://github.com/ageitgey/face_recognition) | MIT | dlib-based library | Rejected: older-generation accuracy, slow on CPU for large libraries |
 | [digiKam](https://www.digikam.org/) | GPL | Desktop photo manager with face workflow | Rejected: manual GUI workflow, no automatable match pipeline |
 
-### Pick: InsightFace (`buffalo_l`)
+### Pick: OpenCV Zoo — YuNet (detection) + SFace (recognition)
 
-- **Licence:** library code is MIT. The pretrained model weights are
-  distributed for **non-commercial research purposes only** — personal,
-  non-commercial family genealogy use fits that restriction. The repo never
-  redistributes weights: they are downloaded once, by the user, at image
-  build or first run, and cached in a local volume.
-- **Why:** best-in-class open accuracy for both detection and recognition;
-  ONNX Runtime runs well on CPU with no GPU and no TensorFlow/PyTorch
-  install; maintained; the same model family already proven in
-  `wd-face-recognition` on far weaker hardware.
-- **Owner decision (recorded 2026-11-22):** approved — the tool proceeds
-  with the InsightFace pretrained weights for private, non-commercial
-  family use. If it is ever used commercially, switch to the
-  facenet-pytorch fallback.
+- **Licence (verified per model, 2026-11-22):** the YuNet model carries an
+  MIT licence and the SFace model an Apache-2.0 licence, each in its model
+  directory in OpenCV Zoo. Unlike InsightFace, these terms cover the model
+  artifacts themselves and allow any use, commercial included. SFace is
+  reported at 0.994 accuracy on the zoo's own evaluation.
+- **Why:** fully permissive licensing with primary-source evidence, which
+  resolves the review licensing findings by construction; both models run
+  in OpenCV's dnn module, so the only heavy dependency is
+  `opencv-python-headless` — CPU-friendly, no TensorFlow/PyTorch; ONNX
+  model files are downloaded once by the user at image build / first
+  setup and are never redistributed in this repo.
+- **Optional engine (off by default):** InsightFace `buffalo_l` offers
+  higher accuracy, but its pretrained weights are licensed for
+  non-commercial research only, and it is not established that private
+  family genealogy qualifies (review finding P2-1). It may be added later
+  behind the engine interface, used only at the owner's explicit choice,
+  with weights downloaded by the user himself.
+- **Owner decision (recorded 2026-11-22):** the owner approved InsightFace
+  weights for private, non-commercial family use, with a permissive stack
+  for anything commercial. After the licensing review, the design makes
+  the permissive stack (YuNet + SFace) the default engine, honouring that
+  intent; the decision now applies to the optional InsightFace engine
+  only.
 
 ## 4. Pipeline
 
 ```mermaid
 flowchart LR
     A[Photo folder tree\nread-only] --> B[scan\nwalk, hash, dedupe]
-    B --> C[detect\nSCRFD faces + landmarks]
-    C --> D[embed\nArcFace 512-d vectors]
+    B --> C[detect\nYuNet faces + landmarks]
+    C --> D[embed\nSFace 128-d vectors]
     D --> E[(local cache\nSQLite + parquet\ncheckpoint every N)]
     E --> F[cluster\nHDBSCAN, cosine]
     G[references/\none folder per identity] --> H[reference centroid]
@@ -81,10 +92,11 @@ Stages:
 1. **scan** — walk the input tree (JPEG/PNG; HEIC via an optional extra),
    content-hash each file so re-runs skip known photos. Never writes to the
    input tree.
-2. **detect** — SCRFD face detection with landmarks; faces below a
-   configurable pixel size/blur threshold are recorded as "too small" and
-   skipped, not guessed.
-3. **embed** — ArcFace 512-dimensional embedding per face crop.
+2. **detect** — YuNet face detection (`cv2.FaceDetectorYN`) with
+   landmarks; faces below a configurable pixel size/blur threshold are
+   recorded as "too small" and skipped, not guessed.
+3. **embed** — SFace 128-dimensional embedding (`cv2.FaceRecognizerSF`)
+   per aligned face crop.
 4. **cache** — embeddings, face boxes and per-photo status in a local
    SQLite + parquet store under the output directory; checkpoint every
    20 photos so an interrupted run resumes; a run can be killed and
@@ -94,7 +106,8 @@ Stages:
 6. **match** — each cluster's medoid is compared to every reference
    identity's centroid. Bands (defaults, tunable in config):
    `cosine >= 0.50` "likely match", `0.35–0.50` "possible",
-   `< 0.35` no suggestion. These bands are **unvalidated starting
+   `< 0.35` no suggestion, calibrated for SFace's cosine score. These
+   bands are **unvalidated starting
    points**. The implementation must expose both thresholds in config and
    ship a validation test: a hand-labelled synthetic fixture set run
    through the matcher, asserting the bands separate matches from
@@ -143,8 +156,11 @@ repo never contains reference photos or labels from the real family.
 - Python 3.11+ (oldest still-supported), `pyproject.toml`, `src/` layout,
   type hints, ruff + mypy clean.
 - Typer CLI: short `--help`, detailed man page packaged with it.
-- Dependencies: `insightface`, `onnxruntime`, `opencv-python-headless`,
-  `pillow`, `numpy`, `scikit-learn`, `hdbscan`, `typer`, `rich` (progress).
+- Dependencies: `opencv-python-headless` (detection + recognition via
+  the dnn module), `pillow`, `numpy`, `scikit-learn`, `hdbscan`, `typer`,
+  `rich` (progress). An engine interface isolates the default backend
+  (YuNet + SFace) so an optional InsightFace backend can be added later
+  without pipeline changes.
 - Container image (Dockerfile) so the user runs one `podman run` command
   with two mounted volumes (photos read-only, output read-write) and
   installs nothing on the host.
