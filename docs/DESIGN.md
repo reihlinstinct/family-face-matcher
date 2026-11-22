@@ -56,6 +56,10 @@ choose to.
   ONNX Runtime runs well on CPU with no GPU and no TensorFlow/PyTorch
   install; maintained; the same model family already proven in
   `wd-face-recognition` on far weaker hardware.
+- **Owner decision (required before the implementation PR):** confirm that
+  personal, non-commercial family use of the InsightFace pretrained
+  weights is acceptable, or switch to the facenet-pytorch fallback. The
+  decision and its date will be recorded in this section.
 
 ## 4. Pipeline
 
@@ -90,8 +94,13 @@ Stages:
 6. **match** — each cluster's medoid is compared to every reference
    identity's centroid. Bands (defaults, tunable in config):
    `cosine >= 0.50` "likely match", `0.35–0.50` "possible",
-   `< 0.35` no suggestion. Thresholds are documented and marked as
-   starting points to tune after the first real run.
+   `< 0.35` no suggestion. These bands are **unvalidated starting
+   points**. The implementation must expose both thresholds in config and
+   ship a validation test: a hand-labelled synthetic fixture set run
+   through the matcher, asserting the bands separate matches from
+   non-matches as expected, with the measured precision recorded in the
+   test output. Defaults are only finalised after the first real run
+   (open question 1).
 7. **report** — static HTML page per cluster showing face crops and the
    suggested identities side by side, plus CSV and JSON exports. Labels in
    Hebrew and English from a single strings file (RTL correct).
@@ -114,9 +123,12 @@ repo never contains reference photos or labels from the real family.
 
 ## 6. Privacy and offline guarantees
 
-- No network: the runtime never imports a socket-using module; a CI test
-  asserts the package performs no network calls (import scan + a runtime
-  socket guard that hard-fails if anything opens a connection). Model
+- No network: the runtime never imports a socket-using module. This is a
+  **planned guarantee, delivered and verifiable only in the
+  implementation PR**: a CI test asserting the package performs no
+  network calls (import scan + a runtime socket guard that hard-fails if
+  anything opens a connection) is an acceptance criterion of the scaffold
+  PR (tracked in issue #3), not of this design PR. Model
   weights are fetched only at image build / first setup, never during a
   scan.
 - All artifacts (cache, crops, reports) stay under the user-chosen output
@@ -150,16 +162,18 @@ repo never contains reference photos or labels from the real family.
 - CI: ruff, mypy, pytest with per-test summary in the Actions job summary
   (skips say why), bandit, pip-audit, CodeQL, folder-structure manifest
   enforcement, doc↔code consistency check, container logic test (suite runs
-  inside the built image).
+  inside the built image). **None of these exist yet** — they are
+  acceptance criteria of the scaffold PR (issue #3), and each lands as
+  verifiable CI there.
 - PR-scoped fast tests; full suite weekly. Jobs fail fast when a required
   resource is missing.
 
 ## 9. Repo standards checklist (from day one)
 
-- [ ] Issue per change, atomic PR per issue, labels on issues and PRs
+- [x] Issue per change, atomic PR per issue, labels on issues and PRs
 - [ ] CI + status badges in README; README kept current with every change
-- [ ] SECURITY.md (GitHub private vulnerability reporting), Code of Conduct
-- [ ] FUNDING.yml (PayPal), dependabot (pip + actions)
+- [x] SECURITY.md (GitHub private vulnerability reporting), Code of Conduct
+- [x] FUNDING.yml (PayPal), dependabot (pip + actions)
 - [ ] Folder-structure manifest enforced in CI; nothing loose in the root
 - [ ] CHANGELOG + semver releases
 - [ ] CodeRabbit on this public repo; review comments absorbed
