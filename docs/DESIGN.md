@@ -103,16 +103,25 @@ Stages:
 4. **cache** — embeddings, face boxes and per-photo status in a local
    SQLite + parquet store under the output directory; checkpoint every
    20 photos so an interrupted run resumes; a run can be killed and
-   restarted freely. Every cache entry is fingerprinted by the photo's
-   content hash **plus all of**: the YuNet detector model file's SHA-256,
-   the SFace recognizer model file's SHA-256, the detection settings
-   (score/NMS thresholds, input size, minimum face size, blur threshold),
-   the detection-preprocessing version, the embedding-preprocessing
-   version, and the embedding-relevant config. Changing the detector or
-   its settings invalidates stored face boxes and per-photo status **and**
-   the downstream embeddings built from them; changing the recognizer or
-   embedding preprocessing invalidates embeddings only. Never a silent
-   stale match.
+   restarted freely. Each stage has its own fingerprint instead of one
+   all-input fingerprint per entry:
+
+   - **detection fingerprint** (covers stored face boxes and per-photo
+     status): photo content hash + YuNet model file SHA-256 + detection
+     settings (score/NMS thresholds, input size, minimum face size, blur
+     threshold) + detection-preprocessing version.
+   - **embedding fingerprint** (covers stored embeddings): the photo's
+     current detection fingerprint + SFace model file SHA-256 +
+     embedding-preprocessing version + embedding-relevant config.
+
+   A changed detection fingerprint invalidates the stored boxes/status
+   **and** every embedding for that photo: embeddings are derived from
+   the detection output, so whenever detection inputs change (model,
+   settings, or preprocessing) the photo is re-detected and then
+   explicitly re-embedded before it can match again. A changed embedding
+   fingerprint (recognizer model, embedding preprocessing, or embedding
+   config) invalidates embeddings only and re-embeds from the existing
+   boxes. Never a silent stale match.
 5. **cluster** — HDBSCAN over cosine distance; noise faces stay unclustered
    (reported as singletons) rather than forced into a group.
 6. **match** — each cluster's medoid is compared to every reference
